@@ -20,7 +20,7 @@ COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
 
-RUN poetry install --no-ansi
+RUN poetry install --no-ansi --no-root
 
 EXPOSE 8000
 
