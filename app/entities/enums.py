@@ -8,14 +8,31 @@ product brief and should be confirmed (see docs/database/README.md).
 from enum import Enum
 
 
-class OrganizationRole(str, Enum):
+class PlatformRole(str, Enum):
+    USER = "user"
     ADMIN = "admin"
+    SUPER_ADMIN = "super_admin"
+
+
+class OrganizationRole(str, Enum):
+    OWNER = "owner"
+    ADMIN = "admin"
+    VIEWER = "viewer"
 
 
 class ProjectRole(str, Enum):
+    ADMIN = "admin"
+    DEVELOPER = "developer"
     PROJECT_MANAGER = "project_manager"
     QA = "qa"
-    DEVELOPER = "developer"
+    VIEWER = "viewer"
+
+
+class InvitationStatus(str, Enum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    EXPIRED = "expired"
+    REVOKED = "revoked"
 
 
 class ProjectStatus(str, Enum):  # assumed lifecycle

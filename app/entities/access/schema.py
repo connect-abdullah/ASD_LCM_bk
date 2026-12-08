@@ -1,9 +1,16 @@
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from app.core.schema import TimestampedRead
-from app.entities.enums import OrganizationRole, ProjectRole, ProjectStatus
+from app.entities.enums import (
+    InvitationStatus,
+    OrganizationRole,
+    PlatformRole,
+    ProjectRole,
+    ProjectStatus,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -33,6 +40,7 @@ class OrganizationRead(OrganizationBase, TimestampedRead):
 class UserBase(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     email: str = Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+$")
+    platform_role: PlatformRole = PlatformRole.USER
 
 
 class UserCreate(UserBase):
@@ -45,6 +53,7 @@ class UserUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     email: str | None = Field(default=None, min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+$")
     password_hash: str | None = None
+    platform_role: PlatformRole | None = None
 
 
 class UserRead(UserBase, TimestampedRead):
@@ -113,3 +122,37 @@ class ProjectMemberUpdate(BaseModel):
 
 class ProjectMemberRead(ProjectMemberBase, TimestampedRead):
     project_id: UUID
+
+
+# --------------------------------------------------------------------------- #
+# invitations
+# --------------------------------------------------------------------------- #
+# `role` is a plain string: allowed values depend on whether project_id is set.
+# The database CHECK constraint is the authority.
+class InvitationBase(BaseModel):
+    organization_id: UUID
+    project_id: UUID | None = None
+    email: str = Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+$")
+    role: str = Field(min_length=1, max_length=32)
+
+
+class InvitationCreate(InvitationBase):
+    invited_by: UUID
+    token_hash: str = Field(min_length=1, max_length=128)
+    expires_at: datetime
+    status: InvitationStatus = InvitationStatus.PENDING
+
+
+class InvitationUpdate(BaseModel):
+    status: InvitationStatus | None = None
+    accepted_at: datetime | None = None
+    expires_at: datetime | None = None
+    role: str | None = Field(default=None, min_length=1, max_length=32)
+
+
+class InvitationRead(InvitationBase, TimestampedRead):
+    invited_by: UUID
+    status: InvitationStatus
+    expires_at: datetime
+    accepted_at: datetime | None = None
+    # token_hash deliberately not exposed
