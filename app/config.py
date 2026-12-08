@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     # Database -- set in .env (Supabase or PostgreSQL credentials; see .env.example)
     DATABASE_URL: str = Field(default="postgresql://postgres:postgres@localhost:5432/asd_lcm")
 
+    # Supabase (optional; used by clients that talk to Supabase APIs)
+    SUPABASE_URL: str | None = Field(default=None)
+    SUPABASE_KEY: str | None = Field(default=None)
+    SUPABASE_PUBLISHABLE_KEY: str | None = Field(default=None)
+
 
 @lru_cache()
 def get_settings() -> Settings:

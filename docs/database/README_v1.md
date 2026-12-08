@@ -3,7 +3,7 @@
 PostgreSQL schema managed with SQLAlchemy models (`app/entities/<domain>/model.py`) and
 Alembic migrations (`alembic/versions/`).
 
-- Current migration: `0001_initial_mvp_schema` (22 MVP tables).
+- Current migration: `0002_access_management` (revises `0001_initial_mvp_schema`; 23 MVP tables).
 - Apply: `poetry run alembic upgrade head` (requires PostgreSQL 13+ for `gen_random_uuid()`).
 - Credentials: set `DATABASE_URL` in `.env` (see `.env.example`). With Supabase use the direct or
   session-pooler connection (port 5432) for migrations, not the transaction pooler.
@@ -12,7 +12,7 @@ Alembic migrations (`alembic/versions/`).
 
 | Scope | Tables | Status |
 |---|---|---|
-| **MVP core** | 22 tables in sections A-F below | Implemented |
+| **MVP core** | 23 tables in sections A-F below | Implemented |
 | **Conditional (DI-dependent)** | `code_symbols`, `code_relationships`, `requirement_embeddings` | **Not implemented**, documented only |
 | **Future V1** | `webhook_events`, `repository_dependencies`, `generated_tests`, `quality_gate_policies`, `quality_gate_evaluations` | **Not implemented**, documented only |
 
@@ -49,6 +49,7 @@ Every table inherits `Base, BaseModel` from `app/db/base.py` (there is no other 
 ```text
 organizations
  ├── organization_members ── users
+ ├── invitations ── users (invited_by); optional project (same org)
  ├── repository_connections
  └── projects
       ├── project_members ── users
@@ -68,6 +69,7 @@ organizations
            ├── test_results ── repositories
            └── reports
 
+users.platform_role ── platform-wide (user | admin | super_admin); separate from org/project roles
 audit_logs ── organizations (required), projects / users (optional)
 ```
 
@@ -78,10 +80,11 @@ audit_logs ── organizations (required), projects / users (optional)
 | Table | Purpose | Key constraints |
 |---|---|---|
 | `organizations` | Tenant/company that owns projects | `slug` UNIQUE |
-| `users` | User identity. `password_hash` is NULL when auth is delegated to an identity provider | `email` UNIQUE |
-| `organization_members` | Organization-level membership and role (`admin`) | UNIQUE (`organization_id`, `user_id`); FK → `organizations`, `users`; index on `user_id` |
-| `projects` | Project workspace; belongs to exactly one organization. `status`: `active`, `archived` | FK `organization_id` → `organizations`, `created_by` → `users`; indexes on both |
-| `project_members` | Project-scoped membership; roles `project_manager`, `qa`, `developer`. A user can hold different roles in different projects | UNIQUE (`project_id`, `user_id`); index on `user_id` |
+| `users` | User identity. `password_hash` is NULL when auth is delegated to an identity provider. `platform_role`: `user` (default), `admin`, `super_admin` — platform-wide only; not mixed with org/project membership | `email` UNIQUE; CHECK on `platform_role` |
+| `organization_members` | Organization-level membership; roles `owner`, `admin`, `viewer` | UNIQUE (`organization_id`, `user_id`); FK → `organizations`, `users`; index on `user_id` |
+| `projects` | Project workspace; belongs to exactly one organization. `status`: `active`, `archived` | FK `organization_id` → `organizations`, `created_by` → `users`; UNIQUE (`id`, `organization_id`) for composite invitation FKs; indexes on org and creator |
+| `project_members` | Project-scoped membership; roles `admin`, `developer`, `project_manager`, `qa`, `viewer`. Exact permission matrix is not fixed yet. A user can hold different roles in different projects | UNIQUE (`project_id`, `user_id`); index on `user_id` |
+| `invitations` | Unified org- and project-level invites. `project_id IS NULL` = organization invite; otherwise project invite. Stores `token_hash` only (never the raw token). Status: `pending`, `accepted`, `expired`, `revoked` | FK `organization_id` → `organizations`, `invited_by` → `users`; composite FK (`project_id`, `organization_id`) → `projects` (`id`, `organization_id`) so a project invite must belong to the given org (MATCH SIMPLE skips when `project_id` is NULL); UNIQUE `token_hash`; CHECK role matches scope; CHECK `accepted_at` set iff `status = accepted`; partial UNIQUE pending invites per `(organization_id, email)` or `(project_id, email)`; indexes on org, project, inviter, email |
 
 ### B. Repository management
 
@@ -165,7 +168,9 @@ service layer (composite FKs were not added to avoid extra speculative columns):
   repository revision) as the finding/evidence.
 - A `finding_evidence` / `assessment_evidence` link should join items from the same run.
 - Requirement assessments must reference a requirement whose PRD belongs to the run's project.
-- `users.email` should be normalized (e.g. lower-cased) before insert; uniqueness is case-sensitive.
+- `users.email` and `invitations.email` should be normalized (e.g. lower-cased) before insert; uniqueness is case-sensitive.
+- Invitation accept must verify the authenticated user's email, create membership, and mark the invitation `accepted` (setting `accepted_at`) in one transaction. Re-accept is blocked by updating only rows still `pending`.
+- Replacing an overdue pending invitation requires marking it `expired` (or `revoked`) first; the pending unique indexes do not compare `expires_at` to `now()`.
 - `reports.file_url` is NOT NULL, so a pending report needs a reserved/target URL at creation time.
 
 ## Conditional tables: DI ownership decision
@@ -213,8 +218,10 @@ These support PRD V1 capabilities that come after the manual MVP. No models or m
 
 Not silently decided by this schema:
 
-1. **Final organization and project role/permission matrix.** Only `admin` (organization) and
-   `project_manager` / `qa` / `developer` (project) exist.
+1. **Final organization and project role/permission matrix.** Organization roles are `owner` /
+   `admin` / `viewer`. Project roles are `admin` / `developer` / `project_manager` / `qa` /
+   `viewer`. Exact permissions per project role are still subject to approval. Platform roles
+   (`user` / `admin` / `super_admin`) stay separate from membership roles.
 2. **Authentication provider and user identity mapping.** `users.id` is a locally generated UUID. If
    Supabase Auth or another provider is adopted, decide whether `users.id` equals the provider's stable
    user UUID, and drop or keep `password_hash` accordingly.
