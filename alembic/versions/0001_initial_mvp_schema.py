@@ -67,7 +67,7 @@ def _confidence_ck(table: str) -> sa.CheckConstraint:
     return _ck(table, "confidence_range", "confidence IS NULL OR (confidence >= 0 AND confidence <= 1)")
 
 
-def _create(table: str, *elements: sa.SchemaItem) -> None:
+def _create(table: str, *elements: sa.schema.SchemaItem) -> None:
     """Create a table with the shared base columns and the updated_at trigger."""
     op.create_table(
         table,

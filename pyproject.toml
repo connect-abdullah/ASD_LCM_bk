@@ -10,10 +10,11 @@ packages = [{include = "app"}]
 python = "^3.12"
 fastapi = "*"
 uvicorn = {extras = ["standard"], version = "*"}
-sqlalchemy = "^2.0"
+sqlalchemy = "*"
 alembic = "*"
 psycopg2-binary = "*"
-pydantic = "^2.12.4"
+psycopg = {extras = ["binary"], version = "*"}
+pydantic = "*"
 pydantic-settings = "*"
 
 [tool.poetry.group.dev.dependencies]

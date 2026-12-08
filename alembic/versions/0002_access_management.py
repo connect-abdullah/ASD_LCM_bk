@@ -52,7 +52,7 @@ def _in(table: str, column: str, values: Sequence[str], nullable: bool = False) 
     return _ck(table, f"{column}_valid", expression)
 
 
-def _create(table: str, *elements: sa.SchemaItem) -> None:
+def _create(table: str, *elements: sa.schema.SchemaItem) -> None:
     """Create a table with the shared base columns and the updated_at trigger."""
     op.create_table(
         table,
